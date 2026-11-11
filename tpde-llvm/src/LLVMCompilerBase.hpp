@@ -4207,18 +4207,16 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_select(
     return true;
   }
 
-  switch (val_info.type) {
-  case LLVMBasicValType::complex: {
-    // Handle case of complex with two i64 as i128, this is extremely hacky...
-    // TODO(ts): support full complex types using branches
-    const auto parts = this->adaptor->val_parts(val_info);
-    if (parts.count() != 2 || parts.reg_bank(0) != Config::GP_BANK ||
-        parts.reg_bank(1) != Config::GP_BANK) {
-      return false;
-    }
+  const auto parts = this->adaptor->val_parts(val_info);
+  if (parts.count() == 1) {
+    EncodeFnTy fn = get_select_fn(val_info.type);
+    (derived()->*fn)(cond.part(0), lhs.part(0), rhs.part(0), res.part(0));
+    return true;
   }
-    [[fallthrough]];
-  case LLVMBasicValType::i128:
+
+  if (parts.count() == 2 && parts.reg_bank(0) == Config::GP_BANK &&
+      parts.reg_bank(1) == Config::GP_BANK) {
+    // Faster case for select of i128, [2 x i64], etc.
     derived()->encode_select_i128(cond.part(0),
                                   lhs.part(0),
                                   lhs.part(1),
@@ -4226,13 +4224,16 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_select(
                                   rhs.part(1),
                                   res.part(0),
                                   res.part(1));
-    break;
-  default:
-    assert(this->adaptor->val_parts(val_info).count() == 1);
-    EncodeFnTy fn = get_select_fn(val_info.type);
-    (derived()->*fn)(cond.part(0), lhs.part(0), rhs.part(0), res.part(0));
-    break;
+    return true;
   }
+
+  // TODO: evaluate whether using branches is more beneficial.
+  for (unsigned i = 0, n = parts.count(); i != n; i++) {
+    EncodeFnTy fn = get_select_fn(parts.type(i));
+    (derived()->*fn)(
+        cond.part_unowned(0), lhs.part(i), rhs.part(i), res.part(i));
+  }
+
   return true;
 }
 

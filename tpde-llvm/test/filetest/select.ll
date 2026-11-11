@@ -200,3 +200,183 @@ define <2 x i64> @select_v2i64(i1 %0, <2 x i64> %1, <2 x i64> %2) {
   ret <2 x i64> %r
 }
 
+define void @select_sf32i64(i1 %c, ptr %pa, ptr %pb, ptr %pr) {
+; X64-LABEL: <select_sf32i64>:
+; X64:         push rbp
+; X64-NEXT:    mov rbp, rsp
+; X64-NEXT:    push rbx
+; X64-NEXT:    movss xmm0, dword ptr [rsi]
+; X64-NEXT:    mov rax, qword ptr [rsi + 0x8]
+; X64-NEXT:    movss xmm1, dword ptr [rdx]
+; X64-NEXT:    mov rbx, qword ptr [rdx + 0x8]
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    je <L0>
+; X64-NEXT:    movaps xmm1, xmm0
+; X64-NEXT:  <L0>:
+; X64-NEXT:    movaps xmm0, xmm1
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    cmove rax, rbx
+; X64-NEXT:    movss dword ptr [rcx], xmm0
+; X64-NEXT:    mov qword ptr [rcx + 0x8], rax
+; X64-NEXT:    pop rbx
+; X64-NEXT:    pop rbp
+; X64-NEXT:    ret
+;
+; ARM64-LABEL: <select_sf32i64>:
+; ARM64:         ldr s0, [x1]
+; ARM64-NEXT:    ldr x4, [x1, #0x8]
+; ARM64-NEXT:    ldr s1, [x2]
+; ARM64-NEXT:    ldr x1, [x2, #0x8]
+; ARM64-NEXT:    tst w0, #0x1
+; ARM64-NEXT:    fcsel s1, s1, s0, eq
+; ARM64-NEXT:    tst w0, #0x1
+; ARM64-NEXT:    csel x1, x1, x4, eq
+; ARM64-NEXT:    str s1, [x3]
+; ARM64-NEXT:    str x1, [x3, #0x8]
+; ARM64-NEXT:    ret
+  %a = load { float, i64 }, ptr %pa
+  %b = load { float, i64 }, ptr %pb
+  %r = select i1 %c, { float, i64 } %a, { float, i64 } %b
+  store { float, i64 } %r, ptr %pr
+  ret void
+}
+
+define void @select_a3i64(i1 %c, ptr %pa, ptr %pb, ptr %pr) {
+; X64-LABEL: <select_a3i64>:
+; X64:         push rbp
+; X64-NEXT:    mov rbp, rsp
+; X64-NEXT:    push rbx
+; X64-NEXT:    mov rax, qword ptr [rsi]
+; X64-NEXT:    mov rbx, qword ptr [rsi + 0x8]
+; X64-NEXT:    mov r8, qword ptr [rsi + 0x10]
+; X64-NEXT:    mov rsi, qword ptr [rdx]
+; X64-NEXT:    mov r9, qword ptr [rdx + 0x8]
+; X64-NEXT:    mov r10, qword ptr [rdx + 0x10]
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    cmove rax, rsi
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    cmove rbx, r9
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    cmove r8, r10
+; X64-NEXT:    mov qword ptr [rcx], rax
+; X64-NEXT:    mov qword ptr [rcx + 0x8], rbx
+; X64-NEXT:    mov qword ptr [rcx + 0x10], r8
+; X64-NEXT:    pop rbx
+; X64-NEXT:    pop rbp
+; X64-NEXT:    ret
+;
+; ARM64-LABEL: <select_a3i64>:
+; ARM64:         ldr x4, [x1]
+; ARM64-NEXT:    ldr x5, [x1, #0x8]
+; ARM64-NEXT:    ldr x6, [x1, #0x10]
+; ARM64-NEXT:    ldr x1, [x2]
+; ARM64-NEXT:    ldr x7, [x2, #0x8]
+; ARM64-NEXT:    ldr x8, [x2, #0x10]
+; ARM64-NEXT:    tst w0, #0x1
+; ARM64-NEXT:    csel x1, x1, x4, eq
+; ARM64-NEXT:    tst w0, #0x1
+; ARM64-NEXT:    csel x7, x7, x5, eq
+; ARM64-NEXT:    tst w0, #0x1
+; ARM64-NEXT:    csel x8, x8, x6, eq
+; ARM64-NEXT:    str x1, [x3]
+; ARM64-NEXT:    str x7, [x3, #0x8]
+; ARM64-NEXT:    str x8, [x3, #0x10]
+; ARM64-NEXT:    ret
+  %a = load [3 x i64], ptr %pa
+  %b = load [3 x i64], ptr %pb
+  %r = select i1 %c, [3 x i64] %a, [3 x i64] %b
+  store [3 x i64] %r, ptr %pr
+  ret void
+}
+
+define void @select_v4i64(i1 %c, ptr %pa, ptr %pb, ptr %pr) {
+; X64-LABEL: <select_v4i64>:
+; X64:         movups xmm0, xmmword ptr [rsi]
+; X64-NEXT:    movups xmm1, xmmword ptr [rsi + 0x10]
+; X64-NEXT:    movups xmm2, xmmword ptr [rdx]
+; X64-NEXT:    movups xmm3, xmmword ptr [rdx + 0x10]
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    je <L0>
+; X64-NEXT:    movaps xmm2, xmm0
+; X64-NEXT:  <L0>:
+; X64-NEXT:    movaps xmm0, xmm2
+; X64-NEXT:    test dil, 0x1
+; X64-NEXT:    je <L1>
+; X64-NEXT:    movaps xmm3, xmm1
+; X64-NEXT:  <L1>:
+; X64-NEXT:    movaps xmm1, xmm3
+; X64-NEXT:    movups xmmword ptr [rcx], xmm0
+; X64-NEXT:    movups xmmword ptr [rcx + 0x10], xmm1
+; X64-NEXT:    ret
+;
+; ARM64-LABEL: <select_v4i64>:
+; ARM64:         ldr q0, [x1]
+; ARM64-NEXT:    ldr q1, [x1, #0x10]
+; ARM64-NEXT:    ldr q2, [x2]
+; ARM64-NEXT:    ldr q3, [x2, #0x10]
+; ARM64-NEXT:    movi v4.8b, #0x0
+; ARM64-NEXT:    and w1, w0, #0x1
+; ARM64-NEXT:    fmov s5, w1
+; ARM64-NEXT:    cmeq v4.4s, v5.4s, v4.4s
+; ARM64-NEXT:    dup v4.4s, v4.s[0]
+; ARM64-NEXT:    bit v0.16b, v2.16b, v4.16b
+; ARM64-NEXT:    movi v2.8b, #0x0
+; ARM64-NEXT:    and w1, w0, #0x1
+; ARM64-NEXT:    fmov s4, w1
+; ARM64-NEXT:    cmeq v2.4s, v4.4s, v2.4s
+; ARM64-NEXT:    dup v2.4s, v2.s[0]
+; ARM64-NEXT:    bit v1.16b, v3.16b, v2.16b
+; ARM64-NEXT:    str q0, [x3]
+; ARM64-NEXT:    str q1, [x3, #0x10]
+; ARM64-NEXT:    ret
+  %a = load <4 x i64>, ptr %pa
+  %b = load <4 x i64>, ptr %pb
+  %r = select i1 %c, <4 x i64> %a, <4 x i64> %b
+  store <4 x i64> %r, ptr %pr
+  ret void
+}
+
+define void @select_v2i64_const(ptr %pc, ptr %pr) {
+; X64-LABEL: <select_v2i64_const>:
+; X64:         push rbp
+; X64-NEXT:    mov rbp, rsp
+; X64-NEXT:    movzx edi, byte ptr [rdi]
+; X64-NEXT:    mov eax, edi
+; X64-NEXT:    test al, 0x1
+; X64-NEXT:    mov eax, 0x1
+; X64-NEXT:    mov ecx, 0x0
+; X64-NEXT:    cmove rax, rcx
+; X64-NEXT:    mov qword ptr [rbp - 0x40], rax
+; X64-NEXT:    mov rax, rdi
+; X64-NEXT:    shr rax
+; X64-NEXT:    test al, 0x1
+; X64-NEXT:    mov eax, 0x1
+; X64-NEXT:    mov ecx, 0x0
+; X64-NEXT:    cmove rax, rcx
+; X64-NEXT:    mov qword ptr [rbp - 0x38], rax
+; X64-NEXT:    movapd xmm0, xmmword ptr [rbp - 0x40]
+; X64-NEXT:    movups xmmword ptr [rsi], xmm0
+; X64-NEXT:    pop rbp
+; X64-NEXT:    ret
+;
+; ARM64-LABEL: <select_v2i64_const>:
+; ARM64:         ldrb w0, [x0]
+; ARM64-NEXT:    mov w2, w0
+; ARM64-NEXT:    tst w2, #0x1
+; ARM64-NEXT:    mov w2, #0x0 // =0
+; ARM64-NEXT:    mov x3, #0x1 // =1
+; ARM64-NEXT:    csel x2, x2, x3, eq
+; ARM64-NEXT:    mov v0.d[0], x2
+; ARM64-NEXT:    lsr x2, x0, #1
+; ARM64-NEXT:    tst w2, #0x1
+; ARM64-NEXT:    mov w2, #0x0 // =0
+; ARM64-NEXT:    mov x3, #0x1 // =1
+; ARM64-NEXT:    csel x2, x2, x3, eq
+; ARM64-NEXT:    mov v0.d[1], x2
+; ARM64-NEXT:    str q0, [x1]
+; ARM64-NEXT:    ret
+  %c = load <2 x i1>, ptr %pc
+  %r = select <2 x i1> %c, <2 x i64> splat (i64 1), <2 x i64> zeroinitializer
+  store <2 x i64> %r, ptr %pr
+  ret void
+}

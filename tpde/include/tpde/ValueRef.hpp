@@ -140,6 +140,7 @@ public:
   /// registers of the value assignment when reset.
   ValuePartRef part_unowned(unsigned part) TPDE_LIFETIMEBOUND {
     if (has_assignment()) {
+      assert(part < state.a.assignment->part_count);
       return ValuePartRef{
           compiler, local_idx(), state.a.assignment, part, false};
     }
