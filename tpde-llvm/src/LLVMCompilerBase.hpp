@@ -4134,58 +4134,81 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_call(
 template <typename Adaptor, typename Derived, typename Config>
 bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_select(
     const llvm::Instruction *inst, const ValInfo &val_info, u64) {
-  if (!inst->getOperand(0)->getType()->isIntegerTy()) {
-    return false;
-  }
+  using EncodeFnTy = bool (Derived::*)(GenericValuePart &&,
+                                       GenericValuePart &&,
+                                       GenericValuePart &&,
+                                       ValuePart &&);
+  auto get_select_fn = [](LLVMBasicValType elem_ty) -> EncodeFnTy {
+    switch (elem_ty) {
+      using enum LLVMBasicValType;
+    case i1:
+    case i8:
+    case v8i1:
+    case i16:
+    case v16i1:
+    case i32:
+    case v32i1: return &Derived::encode_select_i32;
+    case i64:
+    case v64i1:
+    case ptr: return &Derived::encode_select_i64;
+    case f32: return &Derived::encode_select_f32;
+    case f64:
+    case v8i8:
+    case v4i16:
+    case v2i32:
+    case v2f32: return &Derived::encode_select_f64;
+    case f80: // x86_fp80 is mapped to XMM register, so we can reuse the logic.
+    case f128:
+    case v16i8:
+    case v8i16:
+    case v4i32:
+    case v2i64:
+    case v4f32:
+    case v2f64: return &Derived::encode_select_v2u64;
+    default: TPDE_UNREACHABLE("invalid select element type");
+    }
+  };
 
-  auto [cond_vr, cond] = this->val_ref_single(inst->getOperand(0));
+  auto cond = this->val_ref(inst->getOperand(0));
   auto lhs = this->val_ref(inst->getOperand(1));
   auto rhs = this->val_ref(inst->getOperand(2));
-
   auto res = this->result_ref(inst);
 
+  if (!inst->getOperand(0)->getType()->isIntegerTy()) {
+    auto *ty = llvm::cast<llvm::FixedVectorType>(inst->getType());
+    LLVMBasicValType elem_ty;
+    if (auto *ety = ty->getElementType(); ety->isIntegerTy(1)) {
+      elem_ty = LLVMBasicValType::i1;
+    } else {
+      elem_ty = this->adaptor->lower_type(ety).first;
+    }
+    EncodeFnTy fn = get_select_fn(elem_ty);
+    unsigned nelem = ty->getNumElements();
+
+    ValueRef cond_disowned = cond.disowned();
+    ValueRef lhs_disowned = lhs.disowned();
+    ValueRef rhs_disowned = rhs.disowned();
+    for (unsigned i = 0; i != nelem; i++) {
+      ValuePartRef elem_cond{
+          this, LLVMAdaptor::basic_ty_part_bank(LLVMBasicValType::i1)};
+      ValuePartRef elem_lhs{this, LLVMAdaptor::basic_ty_part_bank(elem_ty)};
+      ValuePartRef elem_rhs{this, LLVMAdaptor::basic_ty_part_bank(elem_ty)};
+      ValuePartRef elem_sel{this, LLVMAdaptor::basic_ty_part_bank(elem_ty)};
+      derived()->extract_element(
+          cond_disowned, i, LLVMBasicValType::i1, elem_cond);
+      derived()->extract_element(lhs_disowned, i, elem_ty, elem_lhs);
+      derived()->extract_element(rhs_disowned, i, elem_ty, elem_rhs);
+      (derived()->*fn)(std::move(elem_cond),
+                       std::move(elem_lhs),
+                       std::move(elem_rhs),
+                       std::move(elem_sel));
+      derived()->insert_element(res, i, elem_ty, std::move(elem_sel));
+    }
+    return true;
+  }
+
   switch (val_info.type) {
-    using enum LLVMBasicValType;
-  case i1:
-  case i8:
-  case v8i1:
-  case i16:
-  case v16i1:
-  case i32:
-  case v32i1:
-    derived()->encode_select_i32(
-        std::move(cond), lhs.part(0), rhs.part(0), res.part(0));
-    break;
-  case i64:
-  case v64i1:
-  case ptr:
-    derived()->encode_select_i64(
-        std::move(cond), lhs.part(0), rhs.part(0), res.part(0));
-    break;
-  case f32:
-    derived()->encode_select_f32(
-        std::move(cond), lhs.part(0), rhs.part(0), res.part(0));
-    break;
-  case f64:
-  case v8i8:
-  case v4i16:
-  case v2i32:
-  case v2f32:
-    derived()->encode_select_f64(
-        std::move(cond), lhs.part(0), rhs.part(0), res.part(0));
-    break;
-  case f80: // x86_fp80 is mapped to XMM register, so we can reuse the logic.
-  case f128:
-  case v16i8:
-  case v8i16:
-  case v4i32:
-  case v2i64:
-  case v4f32:
-  case v2f64:
-    derived()->encode_select_v2u64(
-        std::move(cond), lhs.part(0), rhs.part(0), res.part(0));
-    break;
-  case complex: {
+  case LLVMBasicValType::complex: {
     // Handle case of complex with two i64 as i128, this is extremely hacky...
     // TODO(ts): support full complex types using branches
     const auto parts = this->adaptor->val_parts(val_info);
@@ -4195,8 +4218,8 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_select(
     }
   }
     [[fallthrough]];
-  case i128: {
-    derived()->encode_select_i128(std::move(cond),
+  case LLVMBasicValType::i128:
+    derived()->encode_select_i128(cond.part(0),
                                   lhs.part(0),
                                   lhs.part(1),
                                   rhs.part(0),
@@ -4204,8 +4227,11 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_select(
                                   res.part(0),
                                   res.part(1));
     break;
-  }
-  default: TPDE_UNREACHABLE("invalid select basic type"); break;
+  default:
+    assert(this->adaptor->val_parts(val_info).count() == 1);
+    EncodeFnTy fn = get_select_fn(val_info.type);
+    (derived()->*fn)(cond.part(0), lhs.part(0), rhs.part(0), res.part(0));
+    break;
   }
   return true;
 }

@@ -72,6 +72,5 @@ Support for arithmetic operations, comparisons, casts, and conversions is genera
 
 - `<N x i1> shufflevector`.
 - Vector `getelementptr`.
-- Vector-predicated `select`.
 - `extractelement` with a constant source vector.
 - Most vector intrinsics.
