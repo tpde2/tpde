@@ -7,25 +7,13 @@
 
 define void @memcpy_1_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_1_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x1
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movzx eax, byte ptr [rsi]
+; X64-NEXT:    mov byte ptr [rdi], al
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_1_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x1 // =1
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldrb w16, [x1]
+; ARM64-NEXT:    strb w16, [x0]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 1, i1 false)
   ret void
@@ -33,25 +21,13 @@ define void @memcpy_1_i64(ptr %a, ptr %b) {
 
 define void @memcpy_2_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_2_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x2
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movzx eax, word ptr [rsi]
+; X64-NEXT:    mov word ptr [rdi], ax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_2_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x2 // =2
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldrh w16, [x1]
+; ARM64-NEXT:    strh w16, [x0]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 2, i1 false)
   ret void
@@ -59,25 +35,17 @@ define void @memcpy_2_i64(ptr %a, ptr %b) {
 
 define void @memcpy_3_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_3_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x3
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movzx eax, word ptr [rsi]
+; X64-NEXT:    mov word ptr [rdi], ax
+; X64-NEXT:    movzx eax, byte ptr [rsi + 0x2]
+; X64-NEXT:    mov byte ptr [rdi + 0x2], al
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_3_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x3 // =3
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldrh w16, [x1]
+; ARM64-NEXT:    strh w16, [x0]
+; ARM64-NEXT:    ldrb w16, [x1, #0x2]
+; ARM64-NEXT:    strb w16, [x0, #0x2]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 3, i1 false)
   ret void
@@ -85,25 +53,13 @@ define void @memcpy_3_i64(ptr %a, ptr %b) {
 
 define void @memcpy_4_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_4_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x4
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov eax, dword ptr [rsi]
+; X64-NEXT:    mov dword ptr [rdi], eax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_4_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x4 // =4
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr w16, [x1]
+; ARM64-NEXT:    str w16, [x0]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 4, i1 false)
   ret void
@@ -111,25 +67,17 @@ define void @memcpy_4_i64(ptr %a, ptr %b) {
 
 define void @memcpy_5_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_5_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x5
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov eax, dword ptr [rsi]
+; X64-NEXT:    mov dword ptr [rdi], eax
+; X64-NEXT:    mov eax, dword ptr [rsi + 0x1]
+; X64-NEXT:    mov dword ptr [rdi + 0x1], eax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_5_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x5 // =5
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr w16, [x1]
+; ARM64-NEXT:    str w16, [x0]
+; ARM64-NEXT:    ldur w16, [x1, #0x1]
+; ARM64-NEXT:    stur w16, [x0, #0x1]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 5, i1 false)
   ret void
@@ -137,25 +85,17 @@ define void @memcpy_5_i64(ptr %a, ptr %b) {
 
 define void @memcpy_6_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_6_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x6
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov eax, dword ptr [rsi]
+; X64-NEXT:    mov dword ptr [rdi], eax
+; X64-NEXT:    mov eax, dword ptr [rsi + 0x2]
+; X64-NEXT:    mov dword ptr [rdi + 0x2], eax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_6_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x6 // =6
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr w16, [x1]
+; ARM64-NEXT:    str w16, [x0]
+; ARM64-NEXT:    ldur w16, [x1, #0x2]
+; ARM64-NEXT:    stur w16, [x0, #0x2]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 6, i1 false)
   ret void
@@ -163,25 +103,17 @@ define void @memcpy_6_i64(ptr %a, ptr %b) {
 
 define void @memcpy_7_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_7_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x7
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov eax, dword ptr [rsi]
+; X64-NEXT:    mov dword ptr [rdi], eax
+; X64-NEXT:    mov eax, dword ptr [rsi + 0x3]
+; X64-NEXT:    mov dword ptr [rdi + 0x3], eax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_7_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x7 // =7
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr w16, [x1]
+; ARM64-NEXT:    str w16, [x0]
+; ARM64-NEXT:    ldur w16, [x1, #0x3]
+; ARM64-NEXT:    stur w16, [x0, #0x3]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 7, i1 false)
   ret void
@@ -189,25 +121,15 @@ define void @memcpy_7_i64(ptr %a, ptr %b) {
 
 define void @memcpy_8_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_8_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x8
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov rax, qword ptr [rsi]
+; X64-NEXT:    mov qword ptr [rdi], rax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_8_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x8 // =8
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr x16, [x1]
+; ARM64-NEXT:    str x16, [x0]
+; ARM64-NEXT:    ldur x16, [x1]
+; ARM64-NEXT:    stur x16, [x0]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 8, i1 false)
   ret void
@@ -215,25 +137,17 @@ define void @memcpy_8_i64(ptr %a, ptr %b) {
 
 define void @memcpy_9_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_9_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x9
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov rax, qword ptr [rsi]
+; X64-NEXT:    mov qword ptr [rdi], rax
+; X64-NEXT:    mov rax, qword ptr [rsi + 0x1]
+; X64-NEXT:    mov qword ptr [rdi + 0x1], rax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_9_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x9 // =9
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr x16, [x1]
+; ARM64-NEXT:    str x16, [x0]
+; ARM64-NEXT:    ldur x16, [x1, #0x1]
+; ARM64-NEXT:    stur x16, [x0, #0x1]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 9, i1 false)
   ret void
@@ -241,25 +155,17 @@ define void @memcpy_9_i64(ptr %a, ptr %b) {
 
 define void @memcpy_15_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_15_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0xf
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         mov rax, qword ptr [rsi]
+; X64-NEXT:    mov qword ptr [rdi], rax
+; X64-NEXT:    mov rax, qword ptr [rsi + 0x7]
+; X64-NEXT:    mov qword ptr [rdi + 0x7], rax
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_15_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0xf // =15
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr x16, [x1]
+; ARM64-NEXT:    str x16, [x0]
+; ARM64-NEXT:    ldur x16, [x1, #0x7]
+; ARM64-NEXT:    stur x16, [x0, #0x7]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 15, i1 false)
   ret void
@@ -267,25 +173,15 @@ define void @memcpy_15_i64(ptr %a, ptr %b) {
 
 define void @memcpy_16_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_16_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x10
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movups xmm0, xmmword ptr [rsi]
+; X64-NEXT:    movups xmmword ptr [rdi], xmm0
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_16_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x10 // =16
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr q0, [x1]
+; ARM64-NEXT:    str q0, [x0]
+; ARM64-NEXT:    ldur q0, [x1]
+; ARM64-NEXT:    stur q0, [x0]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 16, i1 false)
   ret void
@@ -293,25 +189,17 @@ define void @memcpy_16_i64(ptr %a, ptr %b) {
 
 define void @memcpy_27_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_27_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x1b
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movups xmm0, xmmword ptr [rsi]
+; X64-NEXT:    movups xmmword ptr [rdi], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0xb]
+; X64-NEXT:    movups xmmword ptr [rdi + 0xb], xmm0
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_27_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x1b // =27
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldr q0, [x1]
+; ARM64-NEXT:    str q0, [x0]
+; ARM64-NEXT:    ldur q0, [x1, #0xb]
+; ARM64-NEXT:    stur q0, [x0, #0xb]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 27, i1 false)
   ret void
@@ -319,25 +207,15 @@ define void @memcpy_27_i64(ptr %a, ptr %b) {
 
 define void @memcpy_32_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_32_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x20
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movups xmm0, xmmword ptr [rsi]
+; X64-NEXT:    movups xmmword ptr [rdi], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x10]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x10], xmm0
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_32_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x20 // =32
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldp q0, q1, [x1]
+; ARM64-NEXT:    stp q0, q1, [x0]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 32, i1 false)
   ret void
@@ -345,25 +223,23 @@ define void @memcpy_32_i64(ptr %a, ptr %b) {
 
 define void @memcpy_63_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_63_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x3f
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movups xmm0, xmmword ptr [rsi]
+; X64-NEXT:    movups xmmword ptr [rdi], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x10]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x10], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x20]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x20], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x2f]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x2f], xmm0
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_63_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x3f // =63
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldp q0, q1, [x1]
+; ARM64-NEXT:    stp q0, q1, [x0]
+; ARM64-NEXT:    ldr q0, [x1, #0x20]
+; ARM64-NEXT:    str q0, [x0, #0x20]
+; ARM64-NEXT:    ldur q0, [x1, #0x2f]
+; ARM64-NEXT:    stur q0, [x0, #0x2f]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 63, i1 false)
   ret void
@@ -371,25 +247,33 @@ define void @memcpy_63_i64(ptr %a, ptr %b) {
 
 define void @memcpy_128_i64(ptr %a, ptr %b) {
 ; X64-LABEL: <memcpy_128_i64>:
-; X64:         push rbp
-; X64-NEXT:    mov rbp, rsp
-; X64-NEXT:    sub rsp, 0x30
-; X64-NEXT:    mov edx, 0x80
-; X64-NEXT:    call <L0>
-; X64-NEXT:     R_X86_64_PLT32 memcpy-0x4
-; X64-NEXT:  <L0>:
-; X64-NEXT:    add rsp, 0x30
-; X64-NEXT:    pop rbp
+; X64:         movups xmm0, xmmword ptr [rsi]
+; X64-NEXT:    movups xmmword ptr [rdi], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x10]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x10], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x20]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x20], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x30]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x30], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x40]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x40], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x50]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x50], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x60]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x60], xmm0
+; X64-NEXT:    movups xmm0, xmmword ptr [rsi + 0x70]
+; X64-NEXT:    movups xmmword ptr [rdi + 0x70], xmm0
 ; X64-NEXT:    ret
 ;
 ; ARM64-LABEL: <memcpy_128_i64>:
-; ARM64:         stp x29, x30, [sp, #-0xa0]!
-; ARM64-NEXT:    mov x29, sp
-; ARM64-NEXT:    mov x2, #0x80 // =128
-; ARM64-NEXT:  <L0>:
-; ARM64-NEXT:    bl <L0>
-; ARM64-NEXT:     R_AARCH64_CALL26 memcpy
-; ARM64-NEXT:    ldp x29, x30, [sp], #0xa0
+; ARM64:         ldp q0, q1, [x1]
+; ARM64-NEXT:    stp q0, q1, [x0]
+; ARM64-NEXT:    ldp q0, q1, [x1, #0x20]
+; ARM64-NEXT:    stp q0, q1, [x0, #0x20]
+; ARM64-NEXT:    ldp q0, q1, [x1, #0x40]
+; ARM64-NEXT:    stp q0, q1, [x0, #0x40]
+; ARM64-NEXT:    ldp q0, q1, [x1, #0x60]
+; ARM64-NEXT:    stp q0, q1, [x0, #0x60]
 ; ARM64-NEXT:    ret
   call void @llvm.memcpy(ptr %a, ptr %b, i64 128, i1 false)
   ret void

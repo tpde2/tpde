@@ -4855,6 +4855,15 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_intrin(
       return false;
     }
 
+    if (!is_inline) {
+      auto *len_cst = llvm::dyn_cast<llvm::ConstantInt>(len);
+      if (len_cst && len_cst->getZExtValue() <= 128) {
+        // Threshold is somewhat arbitrary, the goal is to minimize
+        // instructions. LLVM inlines 64B on x86-64 and 256B on AArch64.
+        is_inline = true;
+      }
+    }
+
     if (is_inline) {
       auto [src_ref, src_vp] = this->val_ref_single(src);
       auto [dst_ref, dst_vp] = this->val_ref_single(dst);
