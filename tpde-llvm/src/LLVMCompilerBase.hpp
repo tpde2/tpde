@@ -4843,15 +4843,43 @@ bool LLVMCompilerBase<Adaptor, Derived, Config>::compile_intrin(
     }
     return true;
   }
-  case llvm::Intrinsic::memcpy: {
+  case llvm::Intrinsic::memcpy:
+  case llvm::Intrinsic::memcpy_inline: {
     const auto dst = inst->getOperand(0);
     const auto src = inst->getOperand(1);
     const auto len = inst->getOperand(2);
+    bool is_inline = (intrin_id == llvm::Intrinsic::memcpy_inline);
 
-    std::array<IRValueRef, 3> args{dst, src, len};
+    unsigned len_width = len->getType()->getIntegerBitWidth();
+    if (len_width > 64) {
+      return false;
+    }
 
-    const auto sym = get_libfunc_sym(LibFunc::memcpy);
-    derived()->create_helper_call(args, nullptr, sym);
+    if (is_inline) {
+      auto [src_ref, src_vp] = this->val_ref_single(src);
+      auto [dst_ref, dst_vp] = this->val_ref_single(dst);
+      AsmReg src_reg = src_vp.load_to_reg();
+      AsmReg dst_reg = dst_vp.load_to_reg();
+      if (auto *len_cst = llvm::dyn_cast<llvm::ConstantInt>(len)) {
+        derived()->generate_memcpy_inline(
+            dst_reg, src_reg, len_cst->getZExtValue());
+      } else {
+        auto [len_ref, len_vp] = this->val_ref_single(len);
+        if (len_width != 64) {
+          len_vp = std::move(len_vp).into_extended(false, len_width, 64);
+        }
+        AsmReg len_reg = len_vp.cur_reg_or_load();
+        derived()->generate_memcpy_inline(dst_reg, src_reg, len_reg);
+      }
+    } else {
+      if (len_width != 64) {
+        // TODO: extend.
+        return false;
+      }
+      std::array<IRValueRef, 3> args{dst, src, len};
+      const auto sym = get_libfunc_sym(LibFunc::memcpy);
+      derived()->create_helper_call(args, nullptr, sym);
+    }
     return true;
   }
   case llvm::Intrinsic::memset: {

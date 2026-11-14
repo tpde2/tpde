@@ -505,6 +505,17 @@ struct CompilerX64 : BaseTy<Adaptor, Derived, Config> {
                      typename Base::ValueRef *result,
                      bool variable_args = false);
 
+  /// Generate a fixed-size inline memcpy. May allocate registers and clobber
+  /// flags. src_ptr and dst_ptr are not modified.
+  void generate_memcpy_inline(AsmReg dst_ptr, AsmReg src_ptr, u64 size);
+  /// Generate a dynamic-size inline memcpy. May allocate registers and clobber
+  /// flags. src_ptr, dst_ptr, and size_reg are not modified. size_reg must be
+  /// zero-extended to 64 bits.
+  void generate_memcpy_inline(AsmReg dst_ptr,
+                              AsmReg src_ptr,
+                              AsmReg size_reg,
+                              bool size_nonzero = false);
+
 private:
   /// @internal Emit compare of cmp_reg with case_value.
   void switch_emit_cmp(AsmReg cmp_reg,
@@ -1651,6 +1662,103 @@ void CompilerX64<Adaptor, Derived, BaseTy, Config>::generate_raw_bfiz(
     ASM(SHL32ri, dst, lsb);
   } else if (lsb > 0) {
     ASM(SHL64ri, dst, lsb);
+  }
+}
+
+template <IRAdaptor Adaptor,
+          typename Derived,
+          template <typename, typename, typename> typename BaseTy,
+          typename Config>
+void CompilerX64<Adaptor, Derived, BaseTy, Config>::generate_memcpy_inline(
+    AsmReg dst_ptr, AsmReg src_ptr, u64 size) {
+  assert(may_clobber_flags());
+  ScratchReg tmp_scratch{derived()};
+  if (size < 16) {
+    AsmReg tmp = tmp_scratch.alloc(Config::GP_BANK);
+    // This code path emits at most 4 instructions.
+    this->text_writer.ensure_space(4 * 16);
+    if (size < 4) {
+      if (size == 1) {
+        ASMNC(MOVZXr32m8, tmp, FE_MEM(src_ptr, 0, FE_NOREG, 0));
+        ASMNC(MOV8mr, FE_MEM(dst_ptr, 0, FE_NOREG, 0), tmp);
+      } else if (size == 2) {
+        ASMNC(MOVZXr32m16, tmp, FE_MEM(src_ptr, 0, FE_NOREG, 0));
+        ASMNC(MOV16mr, FE_MEM(dst_ptr, 0, FE_NOREG, 0), tmp);
+      } else if (size == 3) {
+        ASMNC(MOVZXr32m16, tmp, FE_MEM(src_ptr, 0, FE_NOREG, 0));
+        ASMNC(MOV16mr, FE_MEM(dst_ptr, 0, FE_NOREG, 0), tmp);
+        ASMNC(MOVZXr32m8, tmp, FE_MEM(src_ptr, 0, FE_NOREG, 2));
+        ASMNC(MOV8mr, FE_MEM(dst_ptr, 0, FE_NOREG, 2), tmp);
+      }
+    } else if (size < 8) {
+      ASMNC(MOV32rm, tmp, FE_MEM(src_ptr, 0, FE_NOREG, 0));
+      ASMNC(MOV32mr, FE_MEM(dst_ptr, 0, FE_NOREG, 0), tmp);
+      if (size > 4) {
+        ASMNC(MOV32rm, tmp, FE_MEM(src_ptr, 0, FE_NOREG, i32(size - 4)));
+        ASMNC(MOV32mr, FE_MEM(dst_ptr, 0, FE_NOREG, i32(size - 4)), tmp);
+      }
+    } else {
+      ASMNC(MOV64rm, tmp, FE_MEM(src_ptr, 0, FE_NOREG, 0));
+      ASMNC(MOV64mr, FE_MEM(dst_ptr, 0, FE_NOREG, 0), tmp);
+      if (size > 8) {
+        ASMNC(MOV64rm, tmp, FE_MEM(src_ptr, 0, FE_NOREG, i32(size - 8)));
+        ASMNC(MOV64mr, FE_MEM(dst_ptr, 0, FE_NOREG, i32(size - 8)), tmp);
+      }
+    }
+  } else if (size <= 256) {
+    // Arbitrary threshold above which we don't unroll the memcpy anymore.
+    AsmReg tmp = tmp_scratch.alloc(Config::FP_BANK);
+    u64 off = 0;
+    // One load (7B)+store(7B) per full 16B copied ==> code size <= copy size;
+    // and one load+store for the last partially overlapping part.
+    this->text_writer.ensure_space(size + 16);
+    while (size - off >= 16) {
+      // Use MOVUPS for smaller code size (no mandatory prefix).
+      ASMNC(SSE_MOVUPSrm, tmp, FE_MEM(src_ptr, 0, FE_NOREG, i32(off)));
+      ASMNC(SSE_MOVUPSmr, FE_MEM(dst_ptr, 0, FE_NOREG, i32(off)), tmp);
+      off += 16;
+    }
+    if (off != size) {
+      ASMNC(SSE_MOVUPSrm, tmp, FE_MEM(src_ptr, 0, FE_NOREG, i32(size - 16)));
+      ASMNC(SSE_MOVUPSmr, FE_MEM(dst_ptr, 0, FE_NOREG, i32(size - 16)), tmp);
+    }
+  } else {
+    AsmReg tmp = tmp_scratch.alloc(Config::GP_BANK);
+    materialize_constant(&size, Config::GP_BANK, 8, tmp);
+    generate_memcpy_inline(dst_ptr, src_ptr, tmp, /*size_nonzero=*/true);
+  }
+}
+
+template <IRAdaptor Adaptor,
+          typename Derived,
+          template <typename, typename, typename> typename BaseTy,
+          typename Config>
+void CompilerX64<Adaptor, Derived, BaseTy, Config>::generate_memcpy_inline(
+    AsmReg dst_ptr, AsmReg src_ptr, AsmReg size_reg, bool size_nonzero) {
+  assert(may_clobber_flags());
+  ScratchReg tmp_scratch{derived()};
+  ScratchReg off_scratch{derived()};
+  AsmReg tmp = tmp_scratch.alloc(Config::GP_BANK);
+  AsmReg off = off_scratch.alloc(Config::GP_BANK);
+  // 32B should be enough, but overestimate in case I mis-estimated lengths.
+  this->text_writer.ensure_space(48);
+
+  Label end;
+  if (!size_nonzero) {
+    ASMNC(TEST64rr, size_reg, size_reg);
+    end = this->text_writer.label_create();
+    generate_raw_jump(Jump::je, end);
+  }
+  ASMNC(XOR32rr, off, off);
+  auto loop = this->text_writer.label_create();
+  this->label_place(loop);
+  ASMNC(MOVZXr32m8, tmp, FE_MEM(src_ptr, 1, off, 0));
+  ASMNC(MOV8mr, FE_MEM(dst_ptr, 1, off, 0), tmp);
+  ASMNC(INC64r, off);
+  ASMNC(CMP64rr, off, size_reg);
+  generate_raw_jump(Jump::jne, loop);
+  if (!size_nonzero) {
+    this->label_place(end);
   }
 }
 

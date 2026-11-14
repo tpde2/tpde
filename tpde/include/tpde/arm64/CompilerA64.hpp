@@ -547,6 +547,17 @@ struct CompilerA64 : BaseTy<Adaptor, Derived, Config> {
     ASM(UBFIZx, dst, src, lsb, width);
   }
 
+  /// Generate a fixed-size inline memcpy. May allocate registers and clobber
+  /// flags. src_ptr and dst_ptr are not modified.
+  void generate_memcpy_inline(AsmReg dst_ptr, AsmReg src_ptr, u64 size);
+  /// Generate a dynamic-size inline memcpy. May allocate registers and clobber
+  /// flags. src_ptr, dst_ptr, and size_reg are not modified. size_reg must be
+  /// zero-extended to 64 bits.
+  void generate_memcpy_inline(AsmReg dst_ptr,
+                              AsmReg src_ptr,
+                              AsmReg size_reg,
+                              bool size_nonzero = false);
+
   /// Generate a function call
   ///
   /// This will get the arguments into the correct registers according to the
@@ -1910,6 +1921,106 @@ void CompilerA64<Adaptor, Derived, BaseTy, Config>::generate_raw_intext(
     } else {
       ASM(UBFXx, dst, src, 0, from);
     }
+  }
+}
+
+template <IRAdaptor Adaptor,
+          typename Derived,
+          template <typename, typename, typename> typename BaseTy,
+          typename Config>
+void CompilerA64<Adaptor, Derived, BaseTy, Config>::generate_memcpy_inline(
+    AsmReg dst_ptr, AsmReg src_ptr, u64 size) {
+  if (size < 16) {
+    AsmReg tmp = this->permanent_scratch_reg;
+    // This code path emits at most 4 instructions.
+    this->text_writer.ensure_space(4 * 4);
+    if (size < 4) {
+      if (size == 1) {
+        ASMNC(LDRBu, tmp, src_ptr, 0);
+        ASMNC(STRBu, tmp, dst_ptr, 0);
+      } else if (size == 2) {
+        ASMNC(LDRHu, tmp, src_ptr, 0);
+        ASMNC(STRHu, tmp, dst_ptr, 0);
+      } else if (size == 3) {
+        ASMNC(LDRHu, tmp, src_ptr, 0);
+        ASMNC(STRHu, tmp, dst_ptr, 0);
+        ASMNC(LDRBu, tmp, src_ptr, 2);
+        ASMNC(STRBu, tmp, dst_ptr, 2);
+      }
+    } else if (size < 8) {
+      ASMNC(LDRwu, tmp, src_ptr, 0);
+      ASMNC(STRwu, tmp, dst_ptr, 0);
+      if (size > 4) {
+        ASMNC(LDURw, tmp, src_ptr, size - 4);
+        ASMNC(STURw, tmp, dst_ptr, size - 4);
+      }
+    } else {
+      ASMNC(LDRxu, tmp, src_ptr, 0);
+      ASMNC(STRxu, tmp, dst_ptr, 0);
+      if (size > 4) {
+        ASMNC(LDURx, tmp, src_ptr, size - 8);
+        ASMNC(STURx, tmp, dst_ptr, size - 8);
+      }
+    }
+  } else if (size <= 256) {
+    // Arbitrary threshold above which we don't unroll the memcpy anymore.
+    ScratchReg tmp1_scratch{derived()};
+    AsmReg tmp1 = tmp1_scratch.alloc(Config::FP_BANK);
+    u64 off = 0;
+    // One load+store (8B) per full 32B copied + max. two load+store;
+    this->text_writer.ensure_space(size / 4 + 4 * 4);
+    if (size >= 32) {
+      ScratchReg tmp2_scratch{derived()};
+      AsmReg tmp2 = tmp2_scratch.alloc(Config::FP_BANK);
+      while (size - off >= 32) {
+        ASMNC(LDPq, tmp1, tmp2, src_ptr, off);
+        ASMNC(STPq, tmp1, tmp2, dst_ptr, off);
+        off += 32;
+      }
+    }
+    if (off != size) {
+      if (size - off >= 16) {
+        ASMNC(LDRqu, tmp1, src_ptr, off);
+        ASMNC(STRqu, tmp1, dst_ptr, off);
+      }
+      // We only allow small sizes, so the unscaled offset is always sufficient.
+      ASMNC(LDURq, tmp1, src_ptr, size - 16);
+      ASMNC(STURq, tmp1, dst_ptr, size - 16);
+    }
+  } else {
+    ScratchReg tmp_scratch{derived()};
+    AsmReg tmp = tmp_scratch.alloc(Config::GP_BANK);
+    materialize_constant(&size, Config::GP_BANK, 8, tmp);
+    generate_memcpy_inline(dst_ptr, src_ptr, tmp, /*size_nonzero=*/true);
+  }
+}
+
+template <IRAdaptor Adaptor,
+          typename Derived,
+          template <typename, typename, typename> typename BaseTy,
+          typename Config>
+void CompilerA64<Adaptor, Derived, BaseTy, Config>::generate_memcpy_inline(
+    AsmReg dst_ptr, AsmReg src_ptr, AsmReg size_reg, bool size_nonzero) {
+  ScratchReg off_scratch{derived()};
+  AsmReg tmp = this->permanent_scratch_reg;
+  AsmReg off = off_scratch.alloc(Config::GP_BANK);
+  this->text_writer.ensure_space(7 * 4);
+
+  Label end;
+  if (!size_nonzero) {
+    end = this->text_writer.label_create();
+    generate_raw_jump(Jump(Jump::Cbz, size_reg, /*cmp_is_32=*/false), end);
+  }
+  ASMNC(MOVZw, off, 0);
+  auto loop = this->text_writer.label_create();
+  this->label_place(loop);
+  ASMNC(LDRBr, tmp, src_ptr, off);
+  ASMNC(STRBr, tmp, dst_ptr, off);
+  ASMNC(ADDxi, off, off, 1);
+  ASMNC(CMPx, off, size_reg);
+  generate_raw_jump(Jump::Jne, loop);
+  if (!size_nonzero) {
+    this->label_place(end);
   }
 }
 
