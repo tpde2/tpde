@@ -20,6 +20,9 @@
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Support/Allocator.h>
 #include <llvm/Support/CommandLine.h>
+#if LLVM_VERSION_MAJOR >= 24
+  #include <llvm/Support/LibraryOptionsContext.h>
+#endif
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/Support/SourceMgr.h>
 #include <llvm/Support/StringSaver.h>
@@ -58,6 +61,8 @@ int main(const int argc, char *argv[]) {
   llvm::cl::HideUnrelatedOptions({&tpde_category});
   llvm::cl::ParseCommandLineOptions(argc, argv);
 
+  llvm::LLVMContext context;
+
   // TODO(ts): just replace the argument parsing with args since it flies
   // around anyways?
 
@@ -75,10 +80,13 @@ int main(const int argc, char *argv[]) {
     opts.push_back(saver.save("").data());
     llvm::cl::TokenizeGNUCommandLine(
         "-stop-after=unpack-mi-bundles", saver, opts);
+#if LLVM_VERSION_MAJOR >= 24
+    llvm::cl::parseCommandLineOptions(context.getLibraryOptions(), opts);
+#else
     llvm::cl::ParseCommandLineOptions(opts.size(), opts.data());
+#endif
   }
 
-  llvm::LLVMContext context;
   auto modules = std::vector<std::unique_ptr<llvm::Module>>{};
   llvm::SMDiagnostic diag{};
 
