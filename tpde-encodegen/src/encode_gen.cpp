@@ -259,6 +259,12 @@ bool generate_inst(std::string &buf,
         is_kill = true;
       }
     }
+    if (is_kill && state.ret_defs.lookup(dst_id) == inst) {
+      state.fmt_line(buf, 4, "// move to returned register optimized out");
+      llvm::raw_string_ostream os(buf);
+      state.kill_reg(os, dst_id);
+      return true;
+    }
     if (auto it = state.asm_operand_refs.find(src_id);
         it != state.asm_operand_refs.end()) {
       state.arg_params[it->second].ref_count += 1;
@@ -267,12 +273,6 @@ bool generate_inst(std::string &buf,
         llvm::raw_string_ostream os(buf);
         state.kill_reg(os, src_id);
       }
-      return true;
-    }
-    if (is_kill && state.ret_defs.lookup(dst_id) == inst) {
-      state.fmt_line(buf, 4, "// move to returned register optimized out");
-      llvm::raw_string_ostream os(buf);
-      state.kill_reg(os, dst_id);
       return true;
     }
   }
@@ -1306,24 +1306,36 @@ bool create_encode_function(llvm::MachineFunction *func,
   // backups
   for (unsigned idx = 0; idx < state.num_ret_regs; ++idx) {
     const auto reg = state.return_regs[idx];
-    if (state.used_regs[reg] > 0) {
-      os << "  if (result_" << idx << ".has_assignment())\n";
-      os << "    result_" << idx << ".unlock(derived());\n";
-      continue;
-    }
     auto name = state.target->reg_name_lower(reg);
 
     if (auto it = state.asm_operand_refs.find(reg);
         it != state.asm_operand_refs.end()) {
-      const auto &param = state.arg_params[it->second];
-      os << "  try_salvage_or_materialize(" << param.name << ", scratch_"
-         << name << ", " << state.target->reg_bank(reg) << ", "
-         << reg_size_bytes(func, reg) << ");\n";
-      state.asm_operand_refs.erase(it);
+      ArgParam &param = state.arg_params[it->second];
+      unsigned bank = state.target->reg_bank(reg);
+      unsigned size = reg_size_bytes(func, reg);
+      if (param.ref_count == 1) {
+        os << "  try_salvage_or_materialize(" << param.name << ", scratch_"
+           << name << ", " << bank << ", " << size << ");\n";
+      } else {
+        if (state.used_regs[reg] > 0) {
+          os << "  scratch_" << name << ".cur_reg_or_alloc(derived());\n";
+        } else {
+          os << "  scratch_" << name << ".alloc(RegBank(" << bank << "));\n";
+        }
+        os << "  derived()->mov(scratch_" << name
+           << ".cur_reg(), derived()->gval_as_reg(" << param.name << "), "
+           << size << ");\n";
+      }
+      param.ref_count -= 1;
     }
 
-    os << "  result_" << idx << ".set_value(derived(), std::move(scratch_"
-       << name << "));\n";
+    if (state.used_regs[reg] > 0) {
+      os << "  if (result_" << idx << ".has_assignment())\n";
+      os << "    result_" << idx << ".unlock(derived());\n";
+    } else {
+      os << "  result_" << idx << ".set_value(derived(), std::move(scratch_"
+         << name << "));\n";
+    }
   }
 
   if (state.needs_preserve_flags) {
