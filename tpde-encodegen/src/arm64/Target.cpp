@@ -364,18 +364,29 @@ void EncodingTargetArm64::get_inst_candidates(
   case_mem_unsigned("STRSui", "STRsu", "STURs", 2);
   case_mem_unsigned("STRDui", "STRdu", "STURd", 3);
   case_mem_unsigned("STRQui", "STRqu", "STURq", 4);
-  if (Name == "LDRSWroW") {
-    unsigned sign = mi.getOperand(3).getImm();
-    unsigned shift = mi.getOperand(4).getImm();
-    std::array<std::string_view, 2> mnems{"LDRSWxr_uxtw", "LDRSWxr_sxtw"};
-    handle_noimm(mnems[sign], std::format(", {}", shift));
-  }
-  if (Name == "LDRSWroX") {
-    unsigned sign = mi.getOperand(3).getImm();
-    unsigned shift = mi.getOperand(4).getImm();
-    std::array<std::string_view, 2> mnems{"LDRSWxr_lsl", "LDRSWxr_sxtx"};
-    handle_noimm(mnems[sign], std::format(", {}", shift));
-  }
+  const auto case_mem_reg = [&](std::string_view mnem_llvm, std::string mnem) {
+    if (std::string_view{Name.drop_back(1)} == mnem_llvm) {
+      unsigned sign = mi.getOperand(3).getImm();
+      unsigned shift = mi.getOperand(4).getImm();
+      if (Name.take_back(1) == "W") {
+        std::array<std::string, 2> mnems{mnem + "_uxtw", mnem + "_sxtw"};
+        handle_noimm(mnems[sign], std::format(", {}", shift));
+      } else if (Name.take_back(1) == "X") {
+        // NB: sxtx is the same as lsl/uxtx, as no extension takes place at all.
+        std::array<std::string, 2> mnems{mnem + "_lsl", mnem + "_sxtx"};
+        handle_noimm(mnems[sign], std::format(", {}", shift));
+      }
+    }
+  };
+  case_mem_reg("LDRBBro", "LDRBr");
+  case_mem_reg("LDRSBWro", "LDRSBwr");
+  case_mem_reg("LDRSBXro", "LDRSBxr");
+  case_mem_reg("LDRHHro", "LDRHr");
+  case_mem_reg("LDRSHWro", "LDRSHwr");
+  case_mem_reg("LDRSHXro", "LDRSHxr");
+  case_mem_reg("LDRWro", "LDRwr");
+  case_mem_reg("LDRSWro", "LDRSWxr");
+  case_mem_reg("LDRXro", "LDRxr");
 
   const auto case_mem_signed = [&](std::string_view mnem_llvm,
                                    std::string_view mnem,
