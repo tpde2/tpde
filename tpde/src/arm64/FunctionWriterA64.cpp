@@ -79,8 +79,9 @@ void FunctionWriterA64::handle_fixups() {
       assert(diff >= 0 && diff < 128 * 1024 * 1024);
       // lowest two bits are ignored, highest bit is sign bit
       if (diff >= (4 << (nbits - 1))) {
+        // Note: this uses the skewed offset, as veneers stores skewed offsets.
         auto veneer =
-            std::lower_bound(veneers.begin(), veneers.end(), fixup_off);
+            std::upper_bound(veneers.begin(), veneers.end(), fixup.off);
         assert(veneer != veneers.end());
 
         // Create intermediate branch at v.begin
