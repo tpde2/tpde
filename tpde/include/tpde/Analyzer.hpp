@@ -759,7 +759,8 @@ void Analyzer<Adaptor>::compute_liveness() {
 
   num_insts = 0;
 
-  const auto visit = [this](const IRValueRef value, const u32 block_idx) {
+  const auto visit = [this]<bool IsPhiDef = false>(const IRValueRef value,
+                                                   const u32 block_idx) {
     TPDE_LOG_TRACE("  Visiting value {} in block {}",
                    adaptor->value_fmt_ref(value),
                    block_idx);
@@ -845,9 +846,30 @@ void Analyzer<Adaptor>::compute_liveness() {
     const Loop &liveness_loop = loops[liveness.lowest_common_loop];
     const Loop &block_loop = loops[block_loop_idx];
 
-    if (liveness_loop.level < block_loop.level &&
-        static_cast<u32>(block_loop.begin) <
-            static_cast<u32>(liveness_loop.end)) {
+    bool liveness_nested;
+    if constexpr (IsPhiDef) {
+      // for "defs" of phi nodes at the end of a predecessor block we need to
+      // check if the block loop is actually contained in the liveness loop as
+      // this can be a branch to a phi which comes from a deeper nested loop
+      // before the phi (in its actual block) in the layout
+      // NOTE: The parentheses around the loop are due to a clang-format bug...
+      liveness_nested = (liveness_loop.level < block_loop.level &&
+                         (static_cast<u32>(block_loop.begin) <
+                              static_cast<u32>(liveness_loop.end) &&
+                          static_cast<u32>(block_loop.end) >
+                              static_cast<u32>(liveness_loop.begin)));
+    } else {
+      // for non-phi values, uses are always visited in layout order
+      // so if we see a use that is nested deeper than the current liveness loop
+      // and begins before its end it is fully nested inside.
+      liveness_nested = (liveness_loop.level < block_loop.level &&
+                         static_cast<u32>(block_loop.begin) <
+                             static_cast<u32>(liveness_loop.end));
+    }
+
+    if (liveness_nested) {
+      assert(static_cast<u32>(block_loop.begin) >=
+             static_cast<u32>(liveness_loop.begin));
       assert(static_cast<u32>(block_loop.end) <=
              static_cast<u32>(liveness_loop.end));
 
@@ -882,6 +904,10 @@ void Analyzer<Adaptor>::compute_liveness() {
 
     TPDE_LOG_TRACE("    block_loop {} is nested higher or in a different loop",
                    block_loop_idx);
+    // check that part of this loop is outside the liveness loop as otherwise we
+    // have a child loop and should be in if before
+    assert(u32(block_loop.begin) < u32(liveness_loop.begin) ||
+           u32(block_loop.end) > u32(liveness_loop.end));
     // need to update the lowest common loop to contain both liveness_loop
     // and block_loop and then extend the interval accordingly
 
@@ -983,7 +1009,7 @@ void Analyzer<Adaptor>::compute_liveness() {
         // mark the incoming value as used in the incoming block
         visit(incoming_value, incoming_block_idx);
         // mark the PHI-value as used in the incoming block
-        visit(phi, incoming_block_idx);
+        visit.template operator()<true>(phi, incoming_block_idx);
       }
     }
 

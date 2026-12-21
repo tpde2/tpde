@@ -210,3 +210,36 @@ loop2:
 ret:
   terminate
 }
+
+; CHECK: Liveness for nested_unrelated_loop
+; CHECK-NEXT: 0: 2 refs, 0->2 (entry->b), lf: true
+; CHECK-NEXT: 1: ignored
+; CHECK-NEXT: 2: ignored
+; CHECK-NEXT: 3: ignored
+; CHECK-NEXT: 4: 4 refs, 1->5 (c->l2), lf: true
+; CHECK-NEXT: 5: ignored
+; CHECK-NEXT: 6: 2 refs, 4->4 (l1->l1), lf: false
+; CHECK-NEXT: 7: ignored
+; CHECK-NEXT: 8: 1 refs, 5->5 (l2->l2), lf: false
+; CHECK-NEXT: 9: 2 refs, 5->5 (l2->l2), lf: false
+; CHECK-NEXT: 10: ignored
+; CHECK-NEXT: End Liveness
+nested_unrelated_loop() {
+entry:
+  %init =
+  jump ^c
+c:
+  jump ^b
+b:
+  jump ^b, ^c, ^h
+h:
+  %p = phi [^l1, %i1], [^b, %init], [^l2, %i2]
+  jump ^l1, ^l2
+l1:
+  %i1 =
+  jump ^h
+l2:
+  %u = %p
+  %i2 =
+  jump ^h
+}
