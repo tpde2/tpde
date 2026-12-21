@@ -303,9 +303,9 @@ ret:
 
 ; CHECK: Block Layout for irreducible_loop
 ; CHECK-NEXT: 0: entry
-; CHECK-NEXT: 1: ret
-; CHECK-NEXT: 2: loop1_body
-; CHECK-NEXT: 3: loop1_head
+; CHECK-NEXT: 1: loop1_head
+; CHECK-NEXT: 2: ret
+; CHECK-NEXT: 3: loop1_body
 ; CHECK-NEXT: End Block Layout
 ; CHECK: Loops for irreducible_loop
 ; CHECK-NEXT: 0: level 0, parent 0, 0->4
@@ -314,10 +314,61 @@ ret:
 irreducible_loop() {
 entry:
   jump ^loop1_head, ^ret
+ret:
+  jump ^loop1_body
+loop1_head:
+  jump ^ret, ^loop1_body
+loop1_body:
+  jump ^loop1_head
+}
+
+; CHECK: Block Layout for irreducible_loop2
+; CHECK-NEXT: 0: entry
+; CHECK-NEXT: 1: ret
+; CHECK-NEXT: 2: loop1_body
+; CHECK-NEXT: 3: loop1_head
+; CHECK-NEXT: End Block Layout
+; CHECK: Loops for irreducible_loop2
+; CHECK-NEXT: 0: level 0, parent 0, 0->4
+; CHECK-NEXT: 1: level 1, parent 0, 1->4
+; CHECK-NEXT: 2: level 2, parent 1, 2->4
+; CHECK-NEXT: End Loops
+irreducible_loop2() {
+entry:
+  jump ^loop1_head, ^ret
 loop1_head:
   jump ^ret, ^loop1_body
 loop1_body:
   jump ^loop1_head
 ret:
   jump ^loop1_body
+}
+
+; CHECK: Block Layout for early_block
+; CHECK-NEXT: 0: entry
+; CHECK-NEXT: 1: b3
+; CHECK-NEXT: 2: b2
+; CHECK-NEXT: 3: b5
+; CHECK-NEXT: 4: b4
+; CHECK-NEXT: 5: b1
+; CHECK-NEXT: End Block Layout
+; CHECK: Loops for early_block
+; CHECK-NEXT: 0: level 0, parent 0, 0->6
+; CHECK-NEXT: 1: level 1, parent 0, 1->6
+; CHECK-NEXT: 2: level 2, parent 1, 4->6
+; CHECK-NEXT: End Loops
+early_block(%a) {
+entry:
+  condbr %a, ^b2, ^b3
+b1:
+  br ^b4
+b2:
+  condbr %a, ^b1, ^b5
+b3:
+  condbr %a, ^b1, ^b2
+b4:
+  %p = phi [^b1, %a], [^b2, %a]
+  condbr %a, ^b1, ^b3
+b5:
+  br ^b4
 }

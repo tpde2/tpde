@@ -157,6 +157,7 @@ protected:
 
   /// Creates a bitset of loop_heads and sets the parent loop of each block.
   /// The u32 in loop_parent is an index into block_rpo
+  template <bool KnownIrreducible = false>
   void identify_loops(
       const util::SmallVector<IRBlockRef, SMALL_BLOCK_NUM> &block_rpo,
       util::SmallVector<u32, SMALL_BLOCK_NUM> &loop_parent,
@@ -551,15 +552,11 @@ void Analyzer<Adaptor>::build_rpo_block_order(
 }
 
 template <IRAdaptor Adaptor>
+template <bool KnownIrreducible>
 void Analyzer<Adaptor>::identify_loops(
     const util::SmallVector<IRBlockRef, SMALL_BLOCK_NUM> &block_rpo,
     util::SmallVector<u32, SMALL_BLOCK_NUM> &loop_parent,
     util::SmallBitSet<256> &loop_heads) const {
-  loop_parent.clear();
-  loop_parent.resize(block_rpo.size());
-  loop_heads.clear();
-  loop_heads.resize(block_rpo.size());
-
   // Implement the modified algorithm from Wei et al.: A New Algorithm for
   // Identifying Loops in Decompilation
   // in a non-recursive form
@@ -575,28 +572,6 @@ void Analyzer<Adaptor>::identify_loops(
 
   util::SmallVector<BlockInfo, SMALL_BLOCK_NUM> block_infos;
   block_infos.resize(block_rpo.size());
-
-  struct TravState {
-    u32 block_idx; // b0 from the paper
-    u32 dfsp_pos;
-    u32 nh;
-    u8 state = 0;
-    decltype(adaptor->block_succs(adaptor->cur_entry_block()).begin()) succ_it;
-    decltype(adaptor->block_succs(adaptor->cur_entry_block()).end()) end_it;
-  };
-
-  // The algorithm will reach the depth of the CFG so the small vector needs
-  // to be relatively big
-  // TODO(ts); maybe use the recursive form for small CFGs since that may be
-  // faster or use stack switching since the non-recursive version is really
-  // ugly
-  util::SmallVector<TravState, SMALL_BLOCK_NUM> trav_state;
-
-  trav_state.push_back(
-      TravState{.block_idx = 0,
-                .dfsp_pos = 1,
-                .succ_it = adaptor->block_succs(block_rpo[0]).begin(),
-                .end_it = adaptor->block_succs(block_rpo[0]).end()});
 
   const auto tag_lhead = [&block_infos](u32 b, u32 h) {
     if (b == h || h == 0) {
@@ -620,90 +595,131 @@ void Analyzer<Adaptor>::identify_loops(
     block_infos[cur1].iloop_header = cur2;
   };
 
-  // TODO(ts): this can be optimized and more condensed so that the state
-  // variable becomes unnecessary
-  while (!trav_state.empty()) {
-    auto &state = trav_state.back();
-    const auto block_idx = state.block_idx;
-    switch (state.state) {
-    case 0: {
-      // entry
-      block_infos[block_idx].traversed = true;
-      block_infos[block_idx].dfsp_pos = state.dfsp_pos;
+  util::SmallVector<u32, SMALL_BLOCK_NUM> stack;
+  // for recording parent information
+  util::SmallVector<u32, SMALL_BLOCK_NUM> dfsp;
 
-      // TODO(ts): somehow make sure that the iterators can live when
-      // succs is destroyed?
-      // auto succs    = adaptor->block_succs(block_rpo[block_idx]);
-      // state.succ_it = succs.begin();
-      // state.end_it  = succs.end();
-      state.state = 1;
+  stack.push_back(0);
+
+  auto handle_traversed = [&](u32 parent_idx, u32 succ_idx) -> bool {
+    if (block_infos[succ_idx].dfsp_pos > 0) {
+      tag_lhead(parent_idx, succ_idx);
+      return false;
     }
-      [[fallthrough]];
-    case 1: {
-    loop_inner:
-      auto cont = false;
-      while (state.succ_it != state.end_it) {
-        const auto succ_idx = adaptor->block_info(*state.succ_it);
-        if (succ_idx == block_idx) {
-          block_infos[block_idx].self_loop = true;
-        }
 
-        if (block_infos[succ_idx].traversed) {
-          if (block_infos[succ_idx].dfsp_pos > 0) {
-            tag_lhead(block_idx, succ_idx);
-          } else if (block_infos[succ_idx].iloop_header != 0) {
-            auto h_idx = block_infos[succ_idx].iloop_header;
-            if (block_infos[h_idx].dfsp_pos > 0) {
-              tag_lhead(block_idx, h_idx);
-            } else {
-              while (block_infos[h_idx].iloop_header != 0) {
-                h_idx = block_infos[h_idx].iloop_header;
-                if (block_infos[h_idx].dfsp_pos > 0) {
-                  tag_lhead(block_idx, h_idx);
-                  break;
-                }
-              }
-            }
-          }
-          ++state.succ_it;
-          continue;
-        }
+    if (block_infos[succ_idx].iloop_header == 0) {
+      return false;
+    }
 
-        // recurse
-        cont = true;
-        state.state = 2;
-        // TODO(ts): somehow make sure that the iterators can live when
-        // succs is destroyed?
-        auto succs = adaptor->block_succs(block_rpo[succ_idx]);
-        trav_state.push_back(TravState{.block_idx = succ_idx,
-                                       .dfsp_pos = state.dfsp_pos + 1,
-                                       .succ_it = succs.begin(),
-                                       .end_it = succs.end()});
+    auto h_idx = block_infos[succ_idx].iloop_header;
+    if (block_infos[h_idx].dfsp_pos > 0) {
+      tag_lhead(parent_idx, h_idx);
+      return false;
+    }
+
+    // we found an irreducible loop
+    if (!KnownIrreducible) {
+      identify_loops<true>(block_rpo, loop_parent, loop_heads);
+      return true;
+    }
+
+    while (block_infos[h_idx].iloop_header != 0) {
+      h_idx = block_infos[h_idx].iloop_header;
+      if (block_infos[h_idx].dfsp_pos > 0) {
+        tag_lhead(parent_idx, h_idx);
         break;
       }
+    }
 
-      if (cont) {
+    return false;
+  };
+
+  while (!stack.empty()) {
+    u32 block_idx = stack.back();
+    BlockInfo &info = block_infos[block_idx];
+
+    if (info.dfsp_pos > 0) {
+      // we finished iterating the children of this block so finish this block
+      info.dfsp_pos = 0;
+      stack.pop_back();
+      dfsp.pop_back();
+      // propagate the loop header if applicable (code in case A)
+      if (!dfsp.empty()) {
+        tag_lhead(dfsp.back(), info.iloop_header);
+      }
+      continue;
+    }
+
+    // after this, we are inside the loop iterating successors
+    if (info.traversed) {
+      // we found a traversed block in the iteration of the children,
+      // check case B, C, D, E
+      if (handle_traversed(dfsp.back(), block_idx)) {
+        return;
+      }
+      stack.pop_back();
+      continue;
+    }
+
+    // first time seeing this block, so push all children to the stack
+    dfsp.push_back(block_idx);
+
+    // mark block as traversed
+    info.traversed = true;
+    info.dfsp_pos = dfsp.size();
+
+    // push all successors
+    size_t stack_start = stack.size();
+    for (IRBlockRef succ : adaptor->block_succs(block_rpo[block_idx])) {
+      auto succ_idx = adaptor->block_info(succ);
+
+      if (succ_idx == block_idx) {
+        info.self_loop = true;
+      }
+
+      if (block_infos[succ_idx].traversed) {
+        if (handle_traversed(block_idx, succ_idx)) {
+          return;
+        }
         continue;
       }
 
-      block_infos[block_idx].dfsp_pos = 0;
-      trav_state.pop_back();
-      if (trav_state.empty()) {
-        break;
-      }
-      trav_state.back().nh = block_infos[block_idx].iloop_header;
-      continue;
+      stack.push_back(succ_idx);
     }
-    case 2: {
-      const auto nh = state.nh;
-      tag_lhead(block_idx, nh);
 
-      ++state.succ_it;
-      state.state = 1;
-      goto loop_inner;
-    }
+    if constexpr (KnownIrreducible) {
+      // When we have irreducible control-flow, we need to visit successors
+      // in RPO order as the loop analysis nests blocks it visits first further
+      // out in the loop-tree. If we don't do this we can end up with a block in
+      // the layout that has non of its predecessors before it.
+      if (stack.size() - stack_start <= 1) {
+        continue;
+      }
+
+      if (stack.size() - stack_start == 2) {
+        if (adaptor->block_info(block_rpo[stack[stack_start]]) <
+            adaptor->block_info(block_rpo[stack[stack_start + 1]])) {
+          std::swap(stack[stack_start + 1], stack[stack_start]);
+        }
+        continue;
+      }
+
+      std::sort(stack.begin() + stack_start,
+                stack.end(),
+                [this, &block_rpo](const u32 lhs, const u32 rhs) {
+                  return adaptor->block_info(block_rpo[lhs]) >
+                         adaptor->block_info(block_rpo[rhs]);
+                });
+    } else {
+      // reverse so that children are visited in successor order
+      std::reverse(stack.begin() + stack_start, stack.end());
     }
   }
+
+  loop_parent.clear();
+  loop_parent.resize(block_rpo.size());
+  loop_heads.clear();
+  loop_heads.resize(block_rpo.size());
 
   for (u32 i = 0; i < block_rpo.size(); ++i) {
     auto &info = block_infos[i];
